@@ -1536,7 +1536,7 @@ VIEWS.settings = () => {
 
     <section class="card stack"><h3 style="color:var(--gold)">資料</h3>
       <p class="muted" style="margin:0">${S.online ? "學習紀錄、收藏與自訂單字都存在你的 claude.ai 帳號，手機和電腦登入同一個帳號就會同步。" : HAS_AI ? "目前無法連到雲端，紀錄暫存在這台裝置；連上後會自動合併。" : "學習紀錄、收藏與自訂單字只存在這台裝置的瀏覽器裡。換手機、刪除主畫面圖示或清除 Safari 網站資料都會讓紀錄消失，請定期匯出備份。"}</p>
-      ${S.online ? "" : `<div class="row"><button class="ghost" data-act="exportBackup">${ICON.down || ""}匯出備份</button><label class="ghost" for="import-file" role="button" tabindex="0">匯入備份</label><input id="import-file" type="file" accept="application/json,.json" data-change="importBackup" hidden></div>
+      ${S.online ? "" : `<div class="row"><button class="ghost" data-act="exportBackup">${ICON.down || ""}匯出備份</button><label class="ghost" for="import-file" role="button" tabindex="0">匯入備份</label><input id="import-file" type="file" accept="application/json,.json" data-change="importBackup" hidden><button class="ghost" data-act="pasteSheet">貼上備份</button></div>
       <p class="faint" style="margin:0">${local.get("lastBackup") ? `上次匯出：${esc(local.get("lastBackup"))}` : "還沒有匯出過備份"}</p>`}
       <div><button class="ghost" data-act="resetLang">重設${esc(langInfo(lang).name)}的學習進度</button></div>
       <p class="faint" style="margin:0;font-size:calc(12 * var(--k));line-height:1.7">字庫來源：日文 JLPT 字表與例句 Contains data from <a href="https://github.com/evanclan/OpenJLPT" target="_blank" rel="noopener" style="color:inherit">OpenJLPT</a> (CC BY-SA 4.0), which uses JMdict and KANJIDIC2 (EDRDG), Jonathan Waller's JLPT lists, and Tatoeba；中文翻譯為本 App 製作，依同授權分享。德文參考歌德學院 A1–B1 官方字表。${IN_CLAUDE ? "" : "單字真人發音來自 Wikimedia Commons 與 Lingua Libre 的志願者錄音（CC BY-SA 4.0 等，各錄音的作者見單字頁連結）。"}</p>
@@ -1877,13 +1877,16 @@ async function importBackup(input) {
   const file = input.files?.[0]
   input.value = ""
   if (!file) return
+  askImport(await file.text())
+}
+function askImport(text) {
   let b
   try {
-    b = JSON.parse(await file.text())
+    b = JSON.parse(String(text).trim())
   } catch {
-    return toast("這個檔案不是浮光記憶的備份")
+    return toast("這不是浮光記憶的備份")
   }
-  if (b?.app !== "fuguang-vocab" || !b.data) return toast("這個檔案不是浮光記憶的備份")
+  if (b?.app !== "fuguang-vocab" || !b.data) return toast("這不是浮光記憶的備份")
   sheet(`<h3 style="color:var(--gold)">要匯入這份備份嗎？</h3>
     <p class="muted">備份時間：${esc(String(b.at || "").slice(0, 10))}・共 ${Object.keys(b.data).length} 筆資料。<br>匯入會取代這台裝置上目前的學習紀錄。</p>
     <div class="row"><button class="metal solid" data-act="confirmImport">匯入並重新載入</button><button class="ghost" data-act="closeSheet">取消</button></div>`)
@@ -1892,6 +1895,12 @@ async function importBackup(input) {
 const ACT = {
   exportBackup: () => exportBackup(),
   importBackup: (el) => importBackup(el),
+  pasteSheet: () =>
+    sheet(`<h3 style="color:var(--gold)">貼上備份</h3>
+    <p class="muted">把從舊版（claude.ai）複製的備份內容貼在下面。</p>
+    <textarea id="paste-backup" rows="6" style="width:100%;font-size:16px" placeholder="在這裡長按貼上"></textarea>
+    <div class="row"><button class="metal solid" data-act="pasteImport">下一步</button><button class="ghost" data-act="closeSheet">取消</button></div>`),
+  pasteImport: () => askImport($("#paste-backup")?.value || ""),
   confirmImport: () => {
     const b = UI.pendingImport
     if (!b) return closeSheet()
